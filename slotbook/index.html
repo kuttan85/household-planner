@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlotBook</title>
+<style>
+:root{--ink:#2c2350;--bg:#f4f2fa;--card:#fff;--line:#d5cfe6;--ok:#b9e04c;--oktxt:#2c2350;--muted:#605a80}
+@media (prefers-color-scheme:dark){:root{--ink:#ece9f8;--bg:#17122e;--card:#231c44;--line:#3d3468;--ok:#b9e04c;--oktxt:#17122e;--muted:#aaa3cf}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{max-width:640px;margin:auto;padding:26px 16px 8px}
+h1{margin:0;font:700 2.1rem/1 Georgia,serif;letter-spacing:-.02em}
+header p{margin:6px 0 0;color:var(--muted)}
+main{max-width:640px;margin:auto;padding:8px 16px 40px}
+.day{background:var(--card);border:1px solid var(--line);border-radius:8px;margin:12px 0;padding:12px 14px}
+.day h2{margin:0 0 8px;font:700 1.05rem Georgia,serif}
+.day h2 small{font:400 .85rem system-ui,sans-serif;color:var(--muted);margin-left:6px}
+.svc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+.svc b{flex:0 0 100%;font:600 .85rem system-ui,sans-serif;color:var(--muted)}
+.slot{padding:7px 11px;border-radius:6px;font-size:.9rem;background:var(--ok);color:var(--oktxt);font-weight:600}
+.slot.full{background:transparent;color:var(--muted);border:1px dashed var(--line);text-decoration:line-through;font-weight:400}
+.none{font-size:.9rem;color:var(--muted)}
+#msg{color:var(--muted);padding:16px 0}
+</style>
+</head>
+<body>
+<header><h1>SlotBook</h1><p id="fees">Loading slots...</p></header>
+<main><div id="msg"></div><div id="list"></div></main>
+<script>
+var DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function el(t,txt,cls){var e=document.createElement(t);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
+function isFull(d,s,day,w){return d.full.some(function(f){return f.service===s.id&&f.day===day&&f.window===w.id})}
+function render(d){
+  document.getElementById("fees").textContent="Delivery "+d.currency+d.delivery_fee.toFixed(2)+", free over "+d.currency+d.free_delivery_over+". Pickup is free.";
+  var list=document.getElementById("list");list.textContent="";
+  var today=new Date();
+  for(var i=0;i<d.horizon_days;i++){
+    var dt=new Date(today.getFullYear(),today.getMonth(),today.getDate()+i),day=dt.getDay();
+    var box=el("div",null,"day");
+    var h=el("h2",DN[day]+" "+dt.getDate()+" "+MN[dt.getMonth()]);
+    if(i===0)h.appendChild(el("small","Today"));
+    box.appendChild(h);
+    d.services.forEach(function(s){
+      var row=el("div",null,"svc");row.appendChild(el("b",s.name));
+      if(s.days.indexOf(day)<0){row.appendChild(el("span","Not offered on this day","none"))}
+      else s.windows.forEach(function(w){
+        var full=isFull(d,s,day,w);
+        var sl=el("span",w.start+"-"+w.end+(full?" (full)":""),"slot"+(full?" full":""));
+        sl.setAttribute("data-service",s.id);sl.setAttribute("data-window",w.id);row.appendChild(sl);
+      });
+      box.appendChild(row);
+    });
+    list.appendChild(box);
+  }
+}
+fetch("slots.json").then(function(r){if(!r.ok)throw 0;return r.json()}).then(render)
+.catch(function(){document.getElementById("fees").textContent="";document.getElementById("msg").textContent="Could not load slots.json. Check that it sits in the same folder as index.html."});
+</script>
+</body>
+</html>
