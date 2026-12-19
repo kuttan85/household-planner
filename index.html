@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RecipeBox</title>
+<style>
+:root{--ink:#12363a;--paper:#f2f6f4;--card:#ffffff;--line:#c9d8d3;--accent:#e0a020;--muted:#4f6b68}
+@media (prefers-color-scheme:dark){:root{--ink:#e4efec;--paper:#0f2326;--card:#16302f;--line:#2c4a47;--accent:#f0b840;--muted:#9bb5b0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+header{padding:28px 18px 8px;max-width:640px;margin:auto}
+h1{font:700 2.2rem/1 Georgia,"Palatino Linotype",serif;margin:0 0 6px;letter-spacing:-.02em}
+header p{margin:0;color:var(--muted)}
+#chips{display:flex;gap:8px;flex-wrap:wrap;max-width:640px;margin:14px auto 6px;padding:0 18px}
+#chips button{border:1.5px solid var(--line);background:transparent;color:var(--ink);padding:8px 14px;border-radius:99px;font:inherit;font-size:.9rem;min-height:40px}
+#chips button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+main{max-width:640px;margin:auto;padding:8px 18px 40px}
+details{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:6px;margin:10px 0}
+summary{padding:14px;cursor:pointer;list-style:none;font:600 1.1rem Georgia,serif}
+summary::-webkit-details-marker{display:none}
+summary small{display:block;font:400 .85rem system-ui,sans-serif;color:var(--muted);margin-top:2px}
+.body{padding:0 14px 14px}
+h2{font:600 .95rem system-ui,sans-serif;margin:12px 0 4px}
+ul,ol{margin:0;padding-left:20px}
+#msg{color:var(--muted);padding:20px 0}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1>RecipeBox</h1><p>Home-cooked dinners for 4. Tap a recipe to open it.</p></header>
+<div id="chips" role="group" aria-label="Filter recipes"></div>
+<main><div id="msg">Loading recipes...</div><div id="list"></div></main>
+<script>
+var data=null,active="all";
+var FILTERS=["all","vegetarian","vegan","quick","chicken"];
+function el(t,txt,cls){var e=document.createElement(t);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
+function chips(){
+  var box=document.getElementById("chips");box.textContent="";
+  FILTERS.forEach(function(f){
+    var b=el("button",f.charAt(0).toUpperCase()+f.slice(1));
+    b.setAttribute("aria-pressed",String(f===active));
+    b.onclick=function(){active=f;chips();render()};
+    box.appendChild(b);
+  });
+}
+function render(){
+  var list=document.getElementById("list");list.textContent="";
+  var shown=data.recipes.filter(function(r){return active==="all"||r.tags.indexOf(active)>-1});
+  document.getElementById("msg").textContent=shown.length?"":"No recipes match this filter. Pick another one above.";
+  shown.forEach(function(r){
+    var d=el("details");d.id=r.id;
+    var s=el("summary",r.name);
+    s.appendChild(el("small",r.minutes+" min, serves "+data.base_servings+", "+r.tags.join(", ")));
+    d.appendChild(s);
+    var b=el("div",null,"body");
+    b.appendChild(el("h2","Ingredients"));
+    var u=el("ul");
+    r.ingredients.forEach(function(i){u.appendChild(el("li",i.qty+" "+(i.unit==="pcs"?"":i.unit+" ")+i.item))});
+    b.appendChild(u);
+    b.appendChild(el("h2","Steps"));
+    var o=el("ol");r.steps.forEach(function(t){o.appendChild(el("li",t))});
+    b.appendChild(o);d.appendChild(b);list.appendChild(d);
+  });
+}
+fetch("recipes.json").then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+  data=j;chips();render();
+}).catch(function(){document.getElementById("msg").textContent="Could not load recipes.json. Check that it sits in the same folder as index.html."});
+</script>
+</body>
+</html>
