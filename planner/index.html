@@ -42,13 +42,13 @@ function fmt(n){return D.f.currency+n.toFixed(2)}
 function ds(d){return DN[d.getDay()]+" "+d.getDate()+" "+MN[d.getMonth()]}
 function lock(){[].forEach.call(document.querySelectorAll(".acts button"),function(k){k.disabled=true})}
 function down(){window.scrollTo(0,document.body.scrollHeight)}
-function say(who,text,btns){
-  lock();var b=el("div",null,"msg "+AG[who][1]);
+function say(who,text,btns,keep){
+  if(!keep)lock();var b=el("div",null,"msg "+AG[who][1]);
   b.appendChild(el("div",AG[who][0],"who"));b.appendChild(el("div",text,"txt"));
-  if(btns&&btns.length){var a=el("div",null,"acts");btns.forEach(function(x){var k=el("button",x.label);k.onclick=function(){you(x.label);x.fn()};a.appendChild(k)});b.appendChild(a)}
+  if(btns&&btns.length){var a=el("div",null,"acts");btns.forEach(function(x){var k=el("button",x.label);k.onclick=function(){you(x.label,keep);x.fn()};a.appendChild(k)});b.appendChild(a)}
   L.appendChild(b);down();
 }
-function you(t){lock();var b=el("div",null,"msg me");b.appendChild(el("div",t,"txt"));L.appendChild(b);down()}
+function you(t,keep){if(!keep)lock();var b=el("div",null,"msg me");b.appendChild(el("div",t,"txt"));L.appendChild(b);down()}
 function hand(a,b,t){lock();L.appendChild(el("div",AG[a][0]+" to "+AG[b][0]+": "+t,"hand"));down()}
 function opts(arr,fn){return arr.map(function(v){return {label:String(v),fn:function(){fn(v)}}})}
 
@@ -172,16 +172,40 @@ function finish(){
   say("sys",t,[{label:"Copy plan",fn:function(){try{navigator.clipboard.writeText(t).then(function(){say("sys","Plan copied.")},function(){say("sys","Could not copy. Press and hold the plan text to copy it.")})}catch(e){say("sys","Could not copy. Press and hold the plan text to copy it.")}}},{label:"Start over",fn:start}]);
 }
 
+/* ---------- recipe questions ---------- */
+var STOP="give the and for with some how can you please want need show tell any recipe recipes make cook dinner food dish something idea ideas have what".split(" ");
+function stem(w){return w.replace(/(es|s)$/,"")}
+function words(x){return x.toLowerCase().replace(/[^a-z ]/g," ").split(/\s+/).filter(function(w){return w.length>2})}
+function rwords(r){var o={};words(r.name+" "+r.tags.join(" ")+" "+r.ingredients.map(function(i){return i.item}).join(" ")).forEach(function(w){o[stem(w)]=1});return o}
+function recipeIntent(l){return /\brecipes?\b|how (do|to|can) (i |we )?(make|cook)|what can i (make|cook)|\bcook\b/.test(l)}
+function showRecipe(r){
+  var p=(S&&S.people)||D.r.base_servings,f=p/D.r.base_servings;
+  say("meal",r.name+" ("+r.minutes+" min, serves "+p+")\n\nIngredients\n"+r.ingredients.map(function(i){return "- "+(Math.round(i.qty*f*10)/10)+(i.unit==="pcs"?"":" "+i.unit)+" "+i.item}).join("\n")+"\n\nSteps\n"+r.steps.map(function(t,k){return (k+1)+". "+t}).join("\n"),null,true);
+}
+function recipeList(list,intro){
+  say("meal",intro+"\n"+list.map(function(r,i){return (i+1)+". "+r.name+" ("+r.minutes+" min)"}).join("\n")+"\n\nTap one to see the full recipe.",list.map(function(r){return {label:r.name,keep:true,fn:function(){showRecipe(r)}}}),true);
+}
+function recipeAnswer(l){
+  var q=words(l).filter(function(w){return STOP.indexOf(w)<0}).map(stem);
+  if(!q.length)return recipeList(D.r.recipes,"I have "+D.r.recipes.length+" recipes. You can also ask by ingredient, like 'give me a chicken recipe'.");
+  var sc=D.r.recipes.map(function(r){var o=rwords(r),n=0;q.forEach(function(w){if(o[w])n++});return {r:r,n:n}});
+  var top=Math.max.apply(null,sc.map(function(x){return x.n}));
+  if(top===0)return say("meal","I do not have a recipe for that yet. I have: "+D.r.recipes.map(function(r){return r.name}).join(", ")+". Try an ingredient, like 'give me a chicken recipe'.",null,true);
+  var hit=sc.filter(function(x){return x.n===top}).map(function(x){return x.r});
+  if(hit.length===1)return showRecipe(hit[0]);
+  recipeList(hit,"I found "+hit.length+" recipes that match:");
+}
+
 /* ---------- typed chat ---------- */
 function send(t){
-  t=t.trim();if(!t)return;you(t);var l=t.toLowerCase(),m;
+  t=t.trim();if(!t)return;var l=t.toLowerCase(),m,rq=recipeIntent(l);you(t,rq);if(rq)return recipeAnswer(l);
   if(/^(restart|start over|reset)/.test(l))return start();
   if(cur.text&&cur.text(l))return;
   if((m=l.match(/budget\D*(\d+)/))&&cur.rebudget){S.budget=+m[1];say("sys","Budget set to "+fmt(S.budget)+".");return cur.rebudget()}
   if((m=l.match(/swap\D*(\d)/))&&cur.swap)return cur.swap(+m[1]-1);
   if(/^(yes|y|ok|okay|approve|approved|sure)\b/.test(l)&&cur.approve)return cur.approve();
   if(/^(no|n|reject|new|redo|later)\b/.test(l)&&cur.reject)return cur.reject();
-  say("sys","I did not catch that. Tap a button, type yes or no, or type restart.");
+  say("sys","I did not catch that. Tap a button, type yes or no, ask for a recipe, or type restart.");
 }
 document.getElementById("bar").onsubmit=function(e){e.preventDefault();var i=document.getElementById("txt");var v=i.value;i.value="";send(v)};
 
