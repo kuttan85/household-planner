@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Household Planner</title>
+<style>
+:root{--bg:#f3f4f6;--ink:#1d2330;--card:#fff;--line:#d6dae3;--muted:#5d6577;--meal:#12363a;--shop:#e8541a;--sched:#5b3fa0;--sys:#59606f}
+@media (prefers-color-scheme:dark){:root{--bg:#10141c;--ink:#e9ecf3;--card:#1b212d;--line:#323a4b;--muted:#a1a9bb;--meal:#4fc3b8;--shop:#ff8a55;--sched:#a58cf0;--sys:#9aa3b5}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));z-index:2}
+h1{margin:0;font:700 1.15rem Georgia,serif}
+header p{margin:0;font-size:.8rem;color:var(--muted)}
+#log{max-width:640px;margin:auto;padding:12px 12px 110px}
+.msg{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:8px;padding:10px 12px;margin:10px 40px 10px 0}
+.msg.meal{--c:var(--meal)}.msg.shop{--c:var(--shop)}.msg.sched{--c:var(--sched)}.msg.sys{--c:var(--sys)}
+.msg.me{--c:var(--ink);margin:10px 0 10px 40px;text-align:right}
+.who{font:700 .8rem system-ui,sans-serif;color:var(--c);margin-bottom:2px}
+.txt{white-space:pre-wrap;word-break:break-word}
+.hand{font-size:.82rem;color:var(--muted);text-align:center;padding:4px 10px;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);margin:10px 0}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.acts button{min-height:44px;padding:8px 14px;border-radius:8px;border:1.5px solid var(--c);background:transparent;color:var(--ink);font:inherit;font-size:.92rem}
+.acts button:first-child{background:var(--c);color:var(--card)}
+.acts button:disabled{opacity:.4}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;max-width:640px;margin:auto;padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line)}
+#txt{flex:1;min-width:0;padding:12px;font:inherit;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+#bar button{padding:0 18px;border-radius:8px;border:0;background:var(--ink);color:var(--bg);font:inherit;font-weight:600}
+:focus-visible{outline:3px solid var(--sched);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1>Household Planner</h1><p>Meal, Shopping and Schedule agents. You approve every step.</p></header>
+<main id="log" aria-live="polite"></main>
+<form id="bar"><input id="txt" autocomplete="off" placeholder="Type a reply, or tap a button" aria-label="Message"><button type="submit">Send</button></form>
+<script>
+var D={},S={},cur={},L=document.getElementById("log");
+var DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+var AG={meal:["Meal Agent","meal"],shop:["Shopping Agent","shop"],sched:["Schedule Agent","sched"],sys:["Planner","sys"],me:["You","me"]};
+function el(t,x,c){var e=document.createElement(t);if(x!==undefined)e.textContent=x;if(c)e.className=c;return e}
+function fmt(n){return D.f.currency+n.toFixed(2)}
+function ds(d){return DN[d.getDay()]+" "+d.getDate()+" "+MN[d.getMonth()]}
+function lock(){[].forEach.call(document.querySelectorAll(".acts button"),function(k){k.disabled=true})}
+function down(){window.scrollTo(0,document.body.scrollHeight)}
+function say(who,text,btns){
+  lock();var b=el("div",null,"msg "+AG[who][1]);
+  b.appendChild(el("div",AG[who][0],"who"));b.appendChild(el("div",text,"txt"));
+  if(btns&&btns.length){var a=el("div",null,"acts");btns.forEach(function(x){var k=el("button",x.label);k.onclick=function(){you(x.label);x.fn()};a.appendChild(k)});b.appendChild(a)}
+  L.appendChild(b);down();
+}
+function you(t){lock();var b=el("div",null,"msg me");b.appendChild(el("div",t,"txt"));L.appendChild(b);down()}
+function hand(a,b,t){lock();L.appendChild(el("div",AG[a][0]+" to "+AG[b][0]+": "+t,"hand"));down()}
+function opts(arr,fn){return arr.map(function(v){return {label:String(v),fn:function(){fn(v)}}})}
+
+/* ---------- setup ---------- */
+function start(){
+  S={people:4,dinners:4,diet:"any",budget:60,menu:[],seed:0,swaps:0,shift:0};
+  say("sys","Hi! Three agents will plan your week: Meal, Shopping and Schedule. Nothing moves forward until you approve it. First, a few basics.");
+  askPeople();
+}
+function askPeople(){
+  cur={text:function(l){var n=parseInt(l);if(n>=1&&n<=12){S.people=n;askDinners();return true}}};
+  say("sys","How many people are eating?",opts([2,3,4,5,6],function(n){S.people=n;askDinners()}));
+}
+function askDinners(){
+  cur={text:function(l){var n=parseInt(l);if(n>=1&&n<=7){S.dinners=n;askDiet();return true}}};
+  say("sys","How many dinners to plan?",opts([3,4,5],function(n){S.dinners=n;askDiet()}));
+}
+function askDiet(){
+  function set(d){S.diet=d;askBudget()}
+  cur={text:function(l){if(/vegan/.test(l)){set("vegan");return true}if(/veg/.test(l)){set("vegetarian");return true}if(/any|none|all/.test(l)){set("any");return true}}};
+  say("sys","Any diet?",[{label:"Any",fn:function(){set("any")}},{label:"Vegetarian",fn:function(){set("vegetarian")}},{label:"Vegan",fn:function(){set("vegan")}}]);
+}
+function askBudget(){
+  cur={text:function(l){var n=parseInt(l.replace(/\D/g,""));if(n>=10){S.budget=n;mealStart();return true}}};
+  say("sys","Grocery budget?",opts([40,60,80,100],function(n){S.budget=n;mealStart()}).map(function(b){b.label="$"+b.label;return b}));
+}
+
+/* ---------- Meal Agent ---------- */
+function eligible(){return D.r.recipes.filter(function(r){return S.diet==="any"||r.tags.indexOf(S.diet)>-1})}
+function best(item,unit,need){var bp=null,bc=1e9;D.f.products.forEach(function(p){if(p.item!==item||p.unit!==unit||!p.in_stock)return;var c=Math.ceil(need/p.pack_qty-1e-9)*p.price;if(c<bc){bc=c;bp=p}});return bp}
+function rcost(r){var f=S.people/D.r.base_servings,t=0;r.ingredients.forEach(function(i){var p=best(i.item,i.unit,i.qty*f);t+=i.qty*f/p.pack_qty*p.price});return t}
+function pickMenu(){var e=eligible(),n=Math.min(S.dinners,e.length),o=(S.seed*3)%e.length,m=[];for(var i=0;i<n;i++)m.push(e[(o+i)%e.length]);return m}
+function mealStart(){S.menu=pickMenu();var n=eligible().length<S.dinners?"Only "+eligible().length+" dishes match your diet, so the menu is shorter.":"";mealPropose(n)}
+function mealPropose(note){
+  cur={approve:mealOk,reject:mealNew,swap:mealSwap};
+  var b=[{label:"Approve menu",fn:mealOk}];
+  S.menu.forEach(function(r,i){b.push({label:"Swap "+(i+1),fn:function(){mealSwap(i)}})});
+  b.push({label:"New set",fn:mealNew});
+  say("meal",(note?note+"\n\n":"")+"Menu for "+S.people+" people:\n"+S.menu.map(function(r,i){return (i+1)+". "+r.name+" ("+r.minutes+" min)"}).join("\n")+"\n\nApprove it, swap a dish by number, or ask for a new set.",b);
+}
+function mealNew(){
+  if(eligible().length<=S.menu.length)return mealPropose("That is every dish that fits your diet. Approve it, or type restart to change your diet.");
+  S.seed++;S.menu=pickMenu();mealPropose();
+}
+function mealSwap(i){
+  if(i<0||i>=S.menu.length)return mealPropose("There is no dish with that number.");
+  var c=eligible().filter(function(r){return S.menu.indexOf(r)<0});
+  if(!c.length)return mealPropose("No other dish fits your diet to swap in.");
+  S.menu[i]=c[S.swaps++%c.length];mealPropose("Swapped dish "+(i+1)+".");
+}
+function mealOk(){hand("meal","shop","Menu approved by you ("+S.menu.length+" recipes). Please build the grocery list.");shopPropose()}
+
+/* ---------- Shopping Agent ---------- */
+function buildList(menu){
+  menu=menu||S.menu;var f=S.people/D.r.base_servings,tot={},rows=[],sub=0,miss=[];
+  menu.forEach(function(r){r.ingredients.forEach(function(i){var k=i.item+"|"+i.unit;tot[k]=(tot[k]||0)+i.qty*f})});
+  Object.keys(tot).forEach(function(k){var a=k.split("|"),p=best(a[0],a[1],tot[k]);if(!p){miss.push(a[0]);return}var n=Math.ceil(tot[k]/p.pack_qty-1e-9);rows.push({p:p,n:n,cost:n*p.price});sub+=n*p.price});
+  rows.sort(function(a,b){return a.p.aisle<b.p.aisle?-1:a.p.aisle>b.p.aisle?1:a.p.name<b.p.name?-1:1});
+  return {rows:rows,sub:sub,miss:miss};
+}
+function shopPropose(){
+  var l=buildList();S.list=l;S.sub=l.sub;var d=S.budget-l.sub,over=d<0;
+  var t="Grocery list from FreshCart: "+l.rows.length+" products, subtotal "+fmt(l.sub)+".\nBudget "+fmt(S.budget)+": "+(over?"over by "+fmt(-d):"under by "+fmt(d))+" (before any delivery fee).\n\n"+l.rows.map(function(r){return r.n+" x "+r.p.name+"  "+fmt(r.cost)}).join("\n");
+  if(l.miss.length)t+="\n\nNot available: "+l.miss.join(", ");
+  t+="\n\nType 'budget 80' to change the budget.";
+  cur={approve:shopOk,reject:function(){mealPropose()},rebudget:shopPropose};
+  var b=over?[{label:"Ask Meal Agent for a cheaper swap",fn:cheaper},{label:"Approve anyway",fn:shopOk},{label:"Back to menu",fn:function(){mealPropose()}}]:[{label:"Approve list",fn:shopOk},{label:"Back to menu",fn:function(){mealPropose()}}];
+  say("shop",t,b);
+}
+function cheaper(){
+  hand("shop","meal","We are "+fmt(S.sub-S.budget)+" over budget. Can you swap one dish so the real list costs less?");
+  var bestC=null;
+  S.menu.forEach(function(old,i){eligible().forEach(function(r){
+    if(S.menu.indexOf(r)>-1)return;
+    var m=S.menu.slice();m[i]=r;var t=buildList(m).sub;
+    if(t<S.sub-0.005&&(!bestC||t<bestC.t))bestC={i:i,r:r,t:t};
+  })});
+  cur={approve:shopOk,reject:shopPropose};
+  if(!bestC)return say("meal","I tried every swap, and none lowers the grocery total for your diet. You can raise the budget or approve the list as it is.",[{label:"Approve anyway",fn:shopOk},{label:"Back to list",fn:shopPropose}]);
+  var c=bestC;cur={approve:function(){doSwap(c.i,c.r)},reject:shopPropose};
+  say("meal","Suggestion: replace "+S.menu[c.i].name+" with "+c.r.name+". The grocery subtotal would go from "+fmt(S.sub)+" to "+fmt(c.t)+(c.t>S.budget?" (still over budget).":"."),[{label:"Approve swap",fn:function(){doSwap(c.i,c.r)}},{label:"Keep my menu",fn:shopPropose}]);
+}
+function doSwap(i,n){S.menu[i]=n;hand("meal","shop","Swap approved by you. Please re-check the list.");shopPropose()}
+function shopOk(){hand("shop","sched","List approved by you. Subtotal "+fmt(S.sub)+". Please find a time to get it and plan the cooking.");schedMethod()}
+
+/* ---------- Schedule Agent ---------- */
+function fee(){return S.sub>=D.s.free_delivery_over?0:D.s.delivery_fee}
+function slotsFor(sid){
+  var s=D.s.services.filter(function(x){return x.id===sid})[0],out=[],t=new Date();
+  for(var i=1;i<=D.s.horizon_days;i++){
+    var d=new Date(t.getFullYear(),t.getMonth(),t.getDate()+i),dow=d.getDay();
+    if(s.days.indexOf(dow)<0)continue;
+    s.windows.forEach(function(w){if(!D.s.full.some(function(f){return f.service===sid&&f.day===dow&&f.window===w.id}))out.push({date:d,label:ds(d)+" "+w.start+"-"+w.end})});
+  }
+  return out;
+}
+function schedMethod(){
+  cur={text:function(l){if(/deliver/.test(l)){pickMethod("delivery");return true}if(/pick/.test(l)){pickMethod("pickup");return true}}};
+  var f=fee();
+  say("sched","How should the groceries reach you?\nDelivery: "+(f?fmt(f)+" fee (free over "+fmt(D.s.free_delivery_over)+")":"free, because your subtotal is over "+fmt(D.s.free_delivery_over))+".\nPickup: free.",[{label:"Delivery",fn:function(){pickMethod("delivery")}},{label:"Pickup",fn:function(){pickMethod("pickup")}}]);
+}
+function pickMethod(m){
+  S.method=m;var o=slotsFor(m).slice(0,4);
+  if(!o.length){say("sched","No open "+m+" slots this week. Try the other option.");return schedMethod()}
+  cur={text:function(l){var n=parseInt(l);if(n>=1&&n<=o.length){pickSlot(o[n-1]);return true}},reject:schedMethod};
+  say("sched","Earliest open "+m+" slots:\n"+o.map(function(x,i){return (i+1)+". "+x.label}).join("\n")+"\n\nTap one, or type its number.",o.map(function(x){return {label:x.label,fn:function(){pickSlot(x)}}}).concat([{label:"Change method",fn:schedMethod}]));
+}
+function pickSlot(x){S.slot=x;S.shift=0;cookPropose()}
+function cookDates(){var b=S.slot.date;return S.menu.map(function(r,i){return new Date(b.getFullYear(),b.getMonth(),b.getDate()+1+S.shift+i)})}
+function later(){if(S.shift>=3){say("sched","That is as late as I can go. Approve, or change the slot.");return cookPropose()}S.shift++;cookPropose()}
+function cookPropose(){
+  var cd=cookDates();cur={approve:finish,reject:later};
+  say("sched","Groceries: "+S.method+", "+S.slot.label+".\n\nProposed cooking nights:\n"+S.menu.map(function(r,i){return ds(cd[i])+": "+r.name}).join("\n")+"\n\nApprove, or move all cooking 1 day later?",[{label:"Approve plan",fn:finish},{label:"Move 1 day later",fn:later},{label:"Change slot",fn:function(){pickMethod(S.method)}}]);
+}
+
+/* ---------- final ---------- */
+function finish(){
+  var cd=cookDates(),f=S.method==="delivery"?fee():0,tot=S.sub+f;
+  var t="Your household plan\n"+S.people+" people, "+S.menu.length+" dinners, diet: "+S.diet+"\n\nCooking nights\n"+S.menu.map(function(r,i){return ds(cd[i])+": "+r.name}).join("\n")+"\n\nGroceries\nSubtotal "+fmt(S.sub)+(S.method==="delivery"?" + delivery "+fmt(f):" + pickup (free)")+" = "+fmt(tot)+"\nBudget "+fmt(S.budget)+": "+(tot<=S.budget?"within budget":"over by "+fmt(tot-S.budget))+"\nGet them: "+S.method+", "+S.slot.label;
+  cur={};
+  say("sys",t,[{label:"Copy plan",fn:function(){try{navigator.clipboard.writeText(t).then(function(){say("sys","Plan copied.")},function(){say("sys","Could not copy. Press and hold the plan text to copy it.")})}catch(e){say("sys","Could not copy. Press and hold the plan text to copy it.")}}},{label:"Start over",fn:start}]);
+}
+
+/* ---------- typed chat ---------- */
+function send(t){
+  t=t.trim();if(!t)return;you(t);var l=t.toLowerCase(),m;
+  if(/^(restart|start over|reset)/.test(l))return start();
+  if(cur.text&&cur.text(l))return;
+  if((m=l.match(/budget\D*(\d+)/))&&cur.rebudget){S.budget=+m[1];say("sys","Budget set to "+fmt(S.budget)+".");return cur.rebudget()}
+  if((m=l.match(/swap\D*(\d)/))&&cur.swap)return cur.swap(+m[1]-1);
+  if(/^(yes|y|ok|okay|approve|approved|sure)\b/.test(l)&&cur.approve)return cur.approve();
+  if(/^(no|n|reject|new|redo|later)\b/.test(l)&&cur.reject)return cur.reject();
+  say("sys","I did not catch that. Tap a button, type yes or no, or type restart.");
+}
+document.getElementById("bar").onsubmit=function(e){e.preventDefault();var i=document.getElementById("txt");var v=i.value;i.value="";send(v)};
+
+function get(u){return fetch(u).then(function(r){if(!r.ok)throw u;return r.json()})}
+Promise.all([get("../recipes.json"),get("../freshcart/catalog.json"),get("../slotbook/slots.json")]).then(function(a){
+  D={r:a[0],f:a[1],s:a[2]};start();
+}).catch(function(u){say("sys","Could not load "+(typeof u==="string"?u:"the site data")+". Check that recipes.json, freshcart, slotbook and planner are all in the same repo.")});
+</script>
+</body>
+</html>
