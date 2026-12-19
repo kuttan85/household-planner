@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreshCart</title>
+<style>
+:root{--ink:#1b2540;--bg:#eef1f7;--card:#fff;--line:#cfd6e6;--tag:#ff5a1f;--tagtxt:#fff;--muted:#56617d}
+@media (prefers-color-scheme:dark){:root{--ink:#e8ecf7;--bg:#121a2e;--card:#1b2540;--line:#33406a;--tag:#ff7a45;--tagtxt:#1b2540;--muted:#a3aed0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{max-width:640px;margin:auto;padding:26px 16px 6px}
+h1{margin:0;font:800 2.1rem/1 "Trebuchet MS",system-ui,sans-serif;letter-spacing:-.03em}
+header p{margin:6px 0 0;color:var(--muted)}
+.tools{max-width:640px;margin:12px auto 0;padding:0 16px}
+#q{width:100%;padding:12px 14px;font:inherit;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+#aisles{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#aisles button{border:1.5px solid var(--line);background:transparent;color:var(--ink);padding:8px 13px;border-radius:8px;font:inherit;font-size:.9rem;min-height:40px}
+#aisles button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+main{max-width:640px;margin:auto;padding:6px 16px 40px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:9px 0}
+.item h2{margin:0;font:600 1rem system-ui,sans-serif}
+.item p{margin:2px 0 0;font-size:.85rem;color:var(--muted)}
+.price{flex:none;background:var(--tag);color:var(--tagtxt);font:800 1.1rem "Trebuchet MS",sans-serif;padding:8px 12px 8px 20px;clip-path:polygon(14px 0,100% 0,100% 100%,14px 100%,0 50%)}
+.out .price{background:var(--line);color:var(--muted)}
+#msg{color:var(--muted);padding:16px 0}
+:focus-visible{outline:3px solid var(--tag);outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1>FreshCart</h1><p>Groceries by the pack. Search or pick an aisle.</p></header>
+<div class="tools">
+<input id="q" type="search" placeholder="Search groceries" aria-label="Search groceries">
+<div id="aisles" role="group" aria-label="Filter by aisle"></div>
+</div>
+<main><div id="msg">Loading catalog...</div><div id="list"></div></main>
+<script>
+var data=null,aisle="All";
+function el(t,txt,cls){var e=document.createElement(t);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
+function buttons(){
+  var names=["All"];data.products.forEach(function(p){if(names.indexOf(p.aisle)<0)names.push(p.aisle)});
+  var box=document.getElementById("aisles");box.textContent="";
+  names.forEach(function(n){
+    var b=el("button",n);b.setAttribute("aria-pressed",String(n===aisle));
+    b.onclick=function(){aisle=n;buttons();render()};box.appendChild(b);
+  });
+}
+function render(){
+  var term=document.getElementById("q").value.trim().toLowerCase();
+  var list=document.getElementById("list");list.textContent="";
+  var shown=data.products.filter(function(p){
+    return (aisle==="All"||p.aisle===aisle)&&(!term||(p.name+" "+p.item).toLowerCase().indexOf(term)>-1);
+  });
+  document.getElementById("msg").textContent=shown.length?"":"Nothing found. Try another word or aisle.";
+  shown.forEach(function(p){
+    var d=el("div",null,"item"+(p.in_stock?"":" out"));
+    var t=el("div");t.appendChild(el("h2",p.name));
+    t.appendChild(el("p",p.aisle+", "+p.pack_qty+" "+p.unit+" per pack"+(p.in_stock?"":", out of stock")));
+    d.appendChild(t);d.appendChild(el("div",data.currency+p.price.toFixed(2),"price"));
+    list.appendChild(d);
+  });
+}
+document.getElementById("q").oninput=function(){if(data)render()};
+fetch("catalog.json").then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){
+  data=j;buttons();render();
+}).catch(function(){document.getElementById("msg").textContent="Could not load catalog.json. Check that it sits in the same folder as index.html."});
+</script>
+</body>
+</html>
